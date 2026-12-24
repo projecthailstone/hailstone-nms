@@ -37,7 +37,7 @@ cmake --build build       # build/nms/: the library and ui/
 ## Releasing
 
 ```sh
-tools/release.sh 1.0.0             # builds linux-x64 and windows-x64, takes macos-arm64; packs and signs
+tools/release.sh 1.0.0             # builds web-wasm32, linux-x64 and windows-x64, takes macos-arm64; packs and signs
                                    # into release/v1.0.0/
 tools/release.sh 1.0.0 --publish   # the same, then a GitHub release of this repository
 ```

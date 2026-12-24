@@ -11,7 +11,9 @@
 # secret half ($ADDON_KEY, default ~/.config/hailstone-release/addon-key.secret: keep it off GitHub, and keep using
 # the same one, since a player's client refuses an update signed with another key); for linux-x64, Docker and the
 # hailstone-linux-build:24.04 image (Ubuntu 24.04, so the library loads on its glibc and libstdc++); for windows-x64,
-# the client's clang-cl + xwin toolchain (its docs/ci.md "Windows builds from Linux"); for macos-arm64 (MACOS=1), a successful
+# the client's clang-cl + xwin toolchain (its docs/ci.md "Windows builds from Linux"); for web-wasm32 (the browser build),
+# an Emscripten SDK of the client's version in $EMSDK (its docs/web.md "Plugins"; read its emsdk_env.sh first), or
+# WEB=0 for a release without it; for macos-arm64 (MACOS=1), a successful
 # run of .github/workflows/macos.yml on the commit being released (macOS libraries cannot be built from Linux:
 # gh workflow run macos.yml -R $SOURCE_REPO, after pushing it), which gh downloads. $JOBS caps the parallel jobs.
 set -euo pipefail
@@ -58,7 +60,16 @@ if [ "${MACOS:-0}" = 1 ]; then
     exit 1
   fi
 fi
-rm -rf "$here/build-linux" "$here/build-windows" "$here/build-macos" "$out"
+rm -rf "$here/build-linux" "$here/build-windows" "$here/build-macos" "$here/build-web" "$out"
+
+# web-wasm32, the browser build's. First, so a missing or wrong Emscripten stops the release before the long builds.
+web=()
+if [ "${WEB:-1}" = 1 ]; then
+  cmake -S "$here" -B "$here/build-web" -G Ninja -DCMAKE_BUILD_TYPE=Release -DHAILSTONE_CLIENT_DIR="$client" \
+        -DCMAKE_TOOLCHAIN_FILE="$client/cmake/toolchains/web-plugin.cmake"
+  cmake --build "$here/build-web" -j "$jobs"
+  web=(--platform "web-wasm32=$here/build-web/$NAME")
+fi
 if [ "${MACOS:-0}" = 1 ]; then
   gh run download "$run" -R "$SOURCE_REPO" -n "$NAME-macos-arm64" -D "$here/build-macos/$NAME"
   macos=(--platform "macos-arm64=$here/build-macos/$NAME")
@@ -78,7 +89,7 @@ cmake --build "$here/build-windows" -j "$jobs"
 python3 "$client/tools/make_addon.py" --name "$NAME" --kind plugin --version "$version" --caps "$CAPS" \
     --required-tlos none --suggested-tlos none \
     --platform "linux-x64=$here/build-linux/$NAME" --platform "windows-x64=$here/build-windows/$NAME" \
-    "${macos[@]}" \
+    "${web[@]}" "${macos[@]}" \
     --author "$AUTHOR" --description "$DESCRIPTION" --min-client "$MIN_CLIENT" \
     --notes "https://github.com/$RELEASE_REPO/releases/tag/$tag" --out "$out"
 "$sign" sign "$key" "$out/hailstone-addon.txt"
